@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AIED Studio - Tạo Đề Cương & Bài Giảng Tự Động</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-50 text-slate-800 font-sans">
+  <header class="bg-slate-900 text-white px-6 py-4 shadow">
+    <div class="max-w-7xl mx-auto flex justify-between items-center">
+      <div>
+        <h1 class="text-xl font-bold text-emerald-400">AIED Auto Syllabus & Lecture System</h1>
+        <p class="text-xs text-slate-300">LLM • Hybrid RAG • Prompt Engineering • Moodle REST API</p>
+      </div>
+      <span id="kbBadge" class="text-xs bg-slate-800 border border-slate-700 px-3 py-1 rounded-full">Kho tri thức: 0 chunks</span>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto p-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
+    <!-- Cột trái: Input & Cấu hình -->
+    <section class="lg:col-span-4 space-y-6">
+      <div class="bg-white p-5 rounded-xl shadow-sm border border-slate-200">
+        <h2 class="font-bold text-slate-900 mb-3">1. Nạp Giáo Trình (RAG Ingestion)</h2>
+        <input type="file" id="docFile" accept=".pdf,.docx,.txt" class="block w-full text-sm text-slate-600 mb-3 file:mr-3 file:py-2 file:px-4 file:rounded-lg file:border-0 file:bg-emerald-50 file:text-emerald-700 hover:file:bg-emerald-100" />
+        <button onclick="uploadDoc()" class="w-full bg-slate-800 hover:bg-slate-700 text-white font-medium py-2 px-4 rounded-lg text-sm transition">
+          Tải Lên & Lập Chỉ Mục Vector
+        </button>
+        <p id="uploadStatus" class="text-xs text-slate-500 mt-2"></p>
+      </div>
+
+      <div class="bg-white p-5 rounded-xl shadow-sm border border-slate-200 space-y-3">
+        <h2 class="font-bold text-slate-900">2. Thông Tin Môn Học (Input)</h2>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Mã học phần</label>
+          <input id="courseCode" value="IT4611" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Tên học phần</label>
+          <input id="courseName" value="Hệ phân tán" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Số tín chỉ</label>
+            <input id="credits" type="number" value="3" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Số tuần học</label>
+            <input id="totalWeeks" type="number" value="15" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+          </div>
+        </div>
+        <button id="btnGen" onclick="generateSyllabus()" class="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-semibold py-2.5 px-4 rounded-lg text-sm transition">
+          Sinh Đề Cương & Thẩm Định OBE
+        </button>
+      </div>
+
+      <div class="bg-white p-5 rounded-xl shadow-sm border border-slate-200 space-y-3">
+        <h2 class="font-bold text-slate-900">3. Trợ Giảng Ảo (Intelligent Tutor)</h2>
+        <textarea id="tutorQ" rows="2" placeholder="Hỏi về nội dung môn học..." class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"></textarea>
+        <button onclick="askTutor()" class="w-full bg-amber-600 hover:bg-amber-500 text-white font-medium py-2 px-4 rounded-lg text-sm transition">
+          Hỏi Trợ Giảng RAG
+        </button>
+        <div id="tutorAns" class="text-xs text-slate-700 bg-slate-50 p-3 rounded-lg hidden whitespace-pre-line"></div>
+      </div>
+    </section>
+
+    <!-- Cột phải: Output & Feedback -->
+    <section class="lg:col-span-8 space-y-6">
+      <div id="feedbackCard" class="hidden bg-white p-5 rounded-xl shadow-sm border border-slate-200">
+        <div class="flex justify-between items-center mb-3">
+          <h2 class="font-bold text-slate-900">Báo Cáo Thẩm Định Chất Lượng (Feedback Agent)</h2>
+          <span id="fbScore" class="px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800"></span>
+        </div>
+        <p id="fbSummary" class="text-sm text-slate-600 mb-3"></p>
+        <div class="flex flex-wrap gap-3">
+          <a id="btnDocx" href="#" class="bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold px-4 py-2 rounded-lg">Tải File Word (.DOCX)</a>
+          <button onclick="generateQuiz()" class="bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold px-4 py-2 rounded-lg">Sinh Câu Hỏi Trắc Nghiệm (Moodle XML)</button>
+          <button onclick="syncMoodle()" class="bg-orange-600 hover:bg-orange-500 text-white text-xs font-semibold px-4 py-2 rounded-lg">Đẩy Lên Moodle LMS</button>
+        </div>
+      </div>
+
+      <div class="bg-white p-5 rounded-xl shadow-sm border border-slate-200">
+        <h2 class="font-bold text-slate-900 mb-3">Kết Quả Đề Cương Chi Tiết (Structured JSON Output)</h2>
+        <pre id="outputBox" class="bg-slate-900 text-emerald-300 text-xs p-4 rounded-lg overflow-auto max-h-[540px]">Chưa có dữ liệu. Hãy tải giáo trình và bấm "Sinh Đề Cương & Thẩm Định OBE".</pre>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    let currentSyllabus = null;
+
+    async function refreshStats() {
+      const res = await fetch('/api/v1/kb/stats');
+      const data = await res.json();
+      document.getElementById('kbBadge').innerText = `Kho tri thức: ${data.total_chunks} chunks`;
+    }
+    refreshStats();
+
+    async function uploadDoc() {
+      const fileInput = document.getElementById('docFile');
+      if (!fileInput.files.length) return alert('Vui lòng chọn tệp PDF, DOCX hoặc TXT!');
+      const formData = new FormData();
+      formData.append('file', fileInput.files[0]);
+      document.getElementById('uploadStatus').innerText = 'Đang xử lý và lập chỉ mục...';
+      const res = await fetch('/api/v1/ingest', { method: 'POST', body: formData });
+      const data = await res.json();
+      document.getElementById('uploadStatus').innerText = res.ok
+        ? `Đã nạp ${data.filename} (${data.chunks_indexed} chunks).`
+        : `Lỗi: ${data.detail}`;
+      refreshStats();
+    }
+
+    async function generateSyllabus() {
+      const btn = document.getElementById('btnGen');
+      btn.disabled = true;
+      btn.innerText = 'Đang sinh đề cương & thẩm định OBE...';
+      try {
+        const payload = {
+          course_code: document.getElementById('courseCode').value,
+          course_name: document.getElementById('courseName').value,
+          credits: parseInt(document.getElementById('credits').value),
+          total_weeks: parseInt(document.getElementById('totalWeeks').value)
+        };
+        const res = await fetch('/api/v1/generate-syllabus', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail);
+        currentSyllabus = data.syllabus;
+        document.getElementById('outputBox').innerText = JSON.stringify(data.syllabus, null, 2);
+        document.getElementById('feedbackCard').classList.remove('hidden');
+        document.getElementById('fbScore').innerText = `Điểm OBE: ${data.feedback.overall_score}/100`;
+        document.getElementById('fbSummary').innerText = `${data.feedback.clo_coverage_check} | ${data.feedback.bloom_balance_check}`;
+        document.getElementById('btnDocx').href = data.docx_download_url;
+      } catch (err) {
+        alert('Lỗi: ' + err.message);
+      } finally {
+        btn.disabled = false;
+        btn.innerText = 'Sinh Đề Cương & Thẩm Định OBE';
+      }
+    }
+
+    async function generateQuiz() {
+      if (!currentSyllabus) return;
+      const res = await fetch('/api/v1/generate-assessments', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ syllabus: currentSyllabus, num_questions: 10 })
+      });
+      const data = await res.json();
+      if (res.ok) {
+        document.getElementById('outputBox').innerText = JSON.stringify(data.assessment_bank, null, 2);
+        window.open(data.moodle_xml_download_url, '_blank');
+      } else {
+        alert('Lỗi: ' + data.detail);
+      }
+    }
+
+    async function syncMoodle() {
+      if (!currentSyllabus) return;
+      const res = await fetch('/api/v1/moodle/sync', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(currentSyllabus)
+      });
+      const data = await res.json();
+      alert(res.ok ? 'Đồng bộ lên Moodle thành công!' : 'Lỗi Moodle: ' + data.detail);
+    }
+
+    async function askTutor() {
+      const q = document.getElementById('tutorQ').value.trim();
+      if (!q) return;
+      const box = document.getElementById('tutorAns');
+      box.classList.remove('hidden');
+      box.innerText = 'Trợ giảng đang tra cứu giáo trình...';
+      const res = await fetch('/api/v1/tutor/ask', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ question: q })
+      });
+      const data = await res.json();
+      box.innerText = res.ok ? data.answer : 'Lỗi: ' + data.detail;
+    }
+  </script>
+</body>
+</html>
