@@ -1,8 +1,13 @@
 ﻿.env
 __pycache__/
 *.py[cod]
-data/chroma_db/
-data/uploads/*
-output/*
+*$py.class
 .venv/
 venv/
+env/
+data/chroma_db/
+data/uploads/*
+!data/uploads/.gitkeep
+output/*
+!output/.gitkeep
+.DS_Store
