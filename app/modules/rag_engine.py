@@ -6,22 +6,15 @@ from google import genai
 from app.core.config import settings
 
 class HybridRAGEngine:
-    """
-    Hệ thống truy xuất tri thức lai (Hybrid Search):
-    - Dense Semantic Search: ChromaDB + Gemini Embedding (text-embedding-004)
-    - Sparse Lexical Search: BM25Okapi (khớp chính xác thuật ngữ chuyên ngành, ký hiệu, mã CLO)
-    - Hợp nhất kết quả bằng Reciprocal Rank Fusion (RRF)
-    """
-
     def __init__(self, collection_name: str = "aied_syllabus_kb"):
         self.chroma_client = chromadb.PersistentClient(path=settings.CHROMA_PERSIST_DIR)
         self.collection = self.chroma_client.get_or_create_collection(name=collection_name)
         self.genai_client = genai.Client(api_key=settings.GEMINI_API_KEY) if settings.GEMINI_API_KEY else None
         self.corpus_docs: List[Dict[str, Any]] = []
         self.bm25 = None
-        self._sync_bm25_from_chroma()
+        self._sync_bm25()
 
-    def _sync_bm25_from_chroma(self):
+    def _sync_bm25(self):
         existing = self.collection.get()
         if existing and existing.get("ids"):
             self.corpus_docs = [
@@ -40,17 +33,21 @@ class HybridRAGEngine:
         digest = hashlib.sha256(text.encode("utf-8")).digest()
         return [((digest[i % len(digest)] / 255.0) * 2 - 1) for i in range(dim)]
 
-    def _embed_texts(self, texts: List[str]) -> List[List[float]]:
+    def _embed_texts(self, texts: List[str], batch_size: int = 50) -> List[List[float]]:
         if not self.genai_client:
             return [self._fallback_embedding(t) for t in texts]
-        try:
-            response = self.genai_client.models.embed_content(
-                model=settings.EMBEDDING_MODEL,
-                contents=texts
-            )
-            return [e.values for e in response.embeddings]
-        except Exception:
-            return [self._fallback_embedding(t) for t in texts]
+        all_embeddings: List[List[float]] = []
+        for i in range(0, len(texts), batch_size):
+            batch = texts[i:i + batch_size]
+            try:
+                response = self.genai_client.models.embed_content(
+                    model=settings.EMBEDDING_MODEL,
+                    contents=batch
+                )
+                all_embeddings.extend([e.values for e in response.embeddings])
+            except Exception:
+                all_embeddings.extend([self._fallback_embedding(t) for t in batch])
+        return all_embeddings
 
     def index_chunks(self, chunks: List[Dict[str, Any]]):
         if not chunks:
@@ -66,7 +63,7 @@ class HybridRAGEngine:
             metadatas=metadatas,
             embeddings=embeddings
         )
-        self._sync_bm25_from_chroma()
+        self._sync_bm25()
 
     def retrieve(self, query: str, top_k: int = 6) -> List[Dict[str, Any]]:
         total_docs = self.collection.count()
@@ -77,7 +74,6 @@ class HybridRAGEngine:
         doc_map: Dict[str, Dict[str, Any]] = {}
         fetch_k = min(top_k * 2, total_docs)
 
-        # 1. Dense Vector Search
         q_emb = self._embed_texts([query])[0]
         dense_res = self.collection.query(query_embeddings=[q_emb], n_results=fetch_k)
         if dense_res and dense_res.get("ids") and dense_res["ids"][0]:
@@ -89,10 +85,8 @@ class HybridRAGEngine:
                     "metadata": dense_res["metadatas"][0][rank] or {}
                 }
 
-        # 2. Sparse Keyword Search (BM25)
         if self.bm25 and self.corpus_docs:
-            tokenized_q = query.lower().split()
-            scores = self.bm25.get_scores(tokenized_q)
+            scores = self.bm25.get_scores(query.lower().split())
             top_indices = sorted(range(len(scores)), key=lambda i: scores[i], reverse=True)[:fetch_k]
             for rank, idx in enumerate(top_indices):
                 doc = self.corpus_docs[idx]
@@ -104,7 +98,7 @@ class HybridRAGEngine:
         return [doc_map[i] for i in sorted_ids]
 
     def get_stats(self) -> Dict[str, Any]:
-        sources = list({d["metadata"].get("source_file", "unknown") for d in self.corpus_docs})
+        sources = sorted({d["metadata"].get("source_file", "unknown") for d in self.corpus_docs})
         return {
             "total_chunks": self.collection.count(),
             "indexed_files": sources

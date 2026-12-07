@@ -1,17 +1,22 @@
-# Hệ Thống Tạo Bài Giảng & Đề Cương Môn Học Tự Động Bằng LLM
+# Smart Edu LMS — Hệ Thống Tạo Bài Giảng & Đề Cương Tự Động Bằng LLM
 
-Hệ thống Full-stack (Python FastAPI + Web UI + ChromaDB + Gemini API + Moodle REST API) tích hợp đầy đủ 5 trụ cột nghiên cứu AI in Education (AIED):
-1. **Content Generation**: Sinh đề cương chi tiết 15 tuần & dàn ý slide bài giảng chuẩn OBE.
-2. **Recommendation**: Gợi ý học liệu đọc thêm và tài liệu tham khảo theo từng chương.
-3. **Assessment**: Sinh ngân hàng câu hỏi trắc nghiệm gắn mã CLO & thang nhận thức Bloom, xuất chuẩn Moodle XML.
-4. **Feedback**: Agent phản biện độc lập (LLM-as-a-Judge) kiểm tra độ phủ CLO và trọng số đánh giá.
-5. **Intelligent Tutoring**: Chatbot trợ giảng hỏi-đáp có trích dẫn chính xác chương/trang giáo trình.
+Hệ thống tự động hóa thiết kế đề cương chi tiết môn học, dàn ý bài giảng, ngân hàng câu hỏi đánh giá và trợ giảng ảo dựa trên **LLM**, **Hybrid RAG** và **Moodle REST API**.
 
-## Hướng dẫn cài đặt & khởi chạy
-```bash
-pip install -r requirements.txt
-cp .env.example .env
-# Mở tệp .env và điền GEMINI_API_KEY (lấy tại Google AI Studio) + MOODLE_TOKEN
-uvicorn app.main:app --reload
-```
-Sau khi khởi chạy, mở trình duyệt tại `http://127.0.0.1:8000` để sử dụng giao diện Web hoặc `http://127.0.0.1:8000/docs` để xem tài liệu Swagger API.
+## Kiến trúc & Tính năng chính (5 trụ cột AIED)
+1. **Content Generation**: Sinh đề cương chi tiết 15 tuần & dàn ý slide bài giảng chuẩn OBE bằng Pydantic Structured Outputs.
+2. **Recommendation**: Gợi ý học liệu đọc thêm và tài liệu tham khảo tương ứng từng chương/tuần.
+3. **Assessment**: Biên soạn câu hỏi trắc nghiệm gắn mã CLO & thang nhận thức Bloom, xuất chuẩn **Moodle XML**.
+4. **Feedback (LLM-as-a-Judge)**: Tự động kiểm tra chéo tổng trọng số đánh giá (100%), độ phủ CLO và sự tăng tiến bậc nhận thức Bloom.
+5. **Intelligent Tutoring**: Chatbot trợ giảng truy xuất lai (**ChromaDB + BM25 RRF**) trả lời có trích dẫn chương/trang giáo trình.
+
+## Cấu trúc thư mục
+```text
+├── app/
+│   ├── core/            # Cấu hình biến môi trường & Pydantic Schemas
+│   ├── modules/         # Ingestion ETL, Hybrid RAG, Multi-Agent LLM, DOCX Exporter
+│   ├── integrations/    # Moodle Web Services REST API & Moodle XML Exporter
+│   └── main.py          # FastAPI Application & REST Endpoints
+├── static/              # Giao diện Web Studio (HTML5 + Tailwind CSS)
+├── demo_e2e.py          # Script kiểm thử nhanh luồng Ingestion -> Hybrid RAG
+├── requirements.txt     # Danh sách thư viện Python
+└── .env.example         # Mẫu cấu hình biến môi trường
