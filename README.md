@@ -54,7 +54,7 @@ smart-edu-lms/
 ```bash
 git clone [https://github.com/Cngphmm268/smart-edu-lms.git](https://github.com/Cngphmm268/smart-edu-lms.git)
 cd smart-edu-lms
-```
+```git push origin main
 
 ### Bước 2: Tạo và kích hoạt môi trường ảo (Virtual Environment)
 
