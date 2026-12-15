@@ -2,7 +2,6 @@ import time
 from typing import List, Dict, Any
 from google import genai
 from google.genai import types
-from google.genai.errors import APIError
 from app.core.config import settings
 from app.core.schemas import (
     CourseSyllabus, CLOItem, WeekPlan, AssessmentRubric, ReferenceItem,
@@ -20,27 +19,22 @@ class AIEDMultiAgentEngine:
         candidates = list(dict.fromkeys([
             self.model_name,
             "gemini-3.8-flash",
-            "gemini-3.8-flash-lite",
-            "gemini-4-hydrogen"
+            "gemini-3.8-flash-lite"
         ]))
+        config.http_options = types.HttpOptions(timeout=20000)
         last_err = None
         for model_id in candidates:
-            for attempt in range(2):
-                try:
-                    return self.client.models.generate_content(
-                        model=model_id,
-                        contents=prompt,
-                        config=config
-                    )
-                except APIError as e:
-                    last_err = e
-                    if e.code in (503, 429):
-                        time.sleep(1.5 * (attempt + 1))
-                        continue
-                    if e.code == 404:
-                        break
-                    raise
-        raise RuntimeError(f"API tạm thời quá tải: {last_err}")
+            try:
+                return self.client.models.generate_content(
+                    model=model_id,
+                    contents=prompt,
+                    config=config
+                )
+            except Exception as e:
+                last_err = e
+                time.sleep(1.0)
+                continue
+        raise RuntimeError(f"API quá tải hoặc hết thời gian chờ: {last_err}")
 
     def generate_syllabus(
         self,
