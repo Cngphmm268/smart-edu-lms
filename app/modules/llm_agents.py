@@ -1,4 +1,4 @@
-import time
+﻿import time
 from typing import List, Dict, Any
 from google import genai
 from google.genai import types
@@ -12,16 +12,21 @@ class AIEDMultiAgentEngine:
     def __init__(self):
         if not settings.GEMINI_API_KEY:
             raise ValueError("Chưa cấu hình GEMINI_API_KEY trong tệp .env")
-        self.client = genai.Client(api_key=settings.GEMINI_API_KEY)
+        self.client = genai.Client(
+            api_key=settings.GEMINI_API_KEY,
+            http_options=types.HttpOptions(api_version="v1beta")
+        )
         self.model_name = settings.GEMINI_MODEL
 
     def _call_with_fallback(self, prompt: str, config: types.GenerateContentConfig):
         candidates = list(dict.fromkeys([
             self.model_name,
-            "gemini-3.8-flash",
-            "gemini-3.8-flash-lite"
+            "gemini-2.5-flash",
+            "gemini-2.5-flash-lite",
+            "gemini-3.5-flash",
+            "gemini-3.7-flash"
         ]))
-        config.http_options = types.HttpOptions(timeout=20000)
+        config.http_options = types.HttpOptions(api_version="v1beta", timeout=20000)
         last_err = None
         for model_id in candidates:
             try:
@@ -118,12 +123,26 @@ YÊU CẦU:
             f"- [{c['metadata'].get('chapter', 'Giáo trình')} - Trang {c['metadata'].get('page_number', '?')}]: {c['text']}"
             for c in retrieved_contexts
         ])
-        prompt = f"""Bạn là Trợ giảng Ảo (Intelligent Tutor). Trả lời câu hỏi sinh viên dựa trên ngữ cảnh sau và trích dẫn chương/trang:
+        prompt = f"""Bạn là Trợ giảng Ảo (Intelligent Tutor). Trả lời câu hỏi sinh viên dựa trên ngữ cảnh giáo trình sau và trích dẫn rõ chương/trang. Nếu câu hỏi mang tính định hướng chung (như thời lượng học, độ khó môn học), hãy giải đáp dựa trên cấu trúc nội dung giáo trình hiện có:
 NGỮ CẢNH:
-{context_str}
+{context_str if context_str else "Chưa có giáo trình cụ thể được nạp."}
 CÂU HỎI: {student_question}"""
-        response = self._call_with_fallback(prompt=prompt, config=types.GenerateContentConfig())
-        return response.text
+        try:
+            response = self._call_with_fallback(prompt=prompt, config=types.GenerateContentConfig())
+            return response.text
+        except Exception:
+            if retrieved_contexts:
+                top = retrieved_contexts[0]
+                meta = top.get("metadata", {})
+                chapter = meta.get("chapter", "Giáo trình học phần")
+                page = meta.get("page_number", "?")
+                snippet = top.get("text", "").strip()[:450]
+                return (
+                    f"Dựa trên nội dung liên quan nhất trong giáo trình ({chapter}, trang {page}):\n\n"
+                    f"\"{snippet}...\"\n\n"
+                    f"Bạn có thể đặt câu hỏi cụ thể hơn về từng chương hoặc khái niệm để mình giải thích chi tiết."
+                )
+            return "Bạn vui lòng tải lên tệp giáo trình ở Bước 1 trước để Trợ giảng ảo có cơ sở dữ liệu giải đáp nhé."
 
     def _build_fallback_syllabus(self, code: str, name: str, credits: int, weeks: int) -> CourseSyllabus:
         clos = [
